@@ -11,6 +11,7 @@ hill stations, pilgrimage sites, treks and high points, and district HQs in Garh
   - **None**
 - Updates itself every 15 minutes (as often as Open-Meteo refreshes current conditions), shows a Live / Updating / Out of date / Offline indicator with "updated X min ago" and a countdown to the next update, marks places where it is snowing right now, and when the tab comes back after being away; manual Refresh button; the last good data is saved in the browser and shown if the API fails (with automatic retries at 1, 3 and 10 minutes).
 - Sort (best snow chance, most snow, coldest, highest, A–Z), filter by region and kind of place, search, "only places with snow", and a Leaflet/OpenStreetMap map with markers coloured by snow chance.
+- Search any place in Uttarakhand, not just the 60 built in: villages, treks and peaks such as Kasar Devi, Nag Tibba or Chaukori. Results come from Open-Meteo Geocoding (GeoNames, with heights) and OpenStreetMap Nominatim, limited to Uttarakhand. "+ Add" puts the place on your list with its own live weather and 7-day snow chance (forecast for its exact point and height); added places are saved in your browser and can be removed.
 
 Plain HTML/CSS/JS, no build step. Places live in `js/places.js`.
 

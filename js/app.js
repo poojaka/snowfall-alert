@@ -10,10 +10,16 @@
   const CACHE_KEY = "snowfall-alert.v1";
   const TZ = "Asia/Kolkata";
 
+  const CUSTOM_KEY = "snowfall-alert.my-places.v1";
+  const GEO_OM = "https://geocoding-api.open-meteo.com/v1/search";
+  const GEO_OSM = "https://nominatim.openstreetmap.org/search";
+  const UK_BOX = { s: 28.6, n: 31.5, w: 77.4, e: 81.1 }; // Uttarakhand bounding box
+  const KUMAON = ["almora", "bageshwar", "champawat", "nainital", "pithoragarh", "udham singh"];
+
   const PLACES = (window.PLACES || []).map((p, i) => ({ ...p, id: i }));
   const LEVELS = ["none", "low", "medium", "high"];
   const LEVEL_LABEL = { none: "None", low: "Low", medium: "Medium", high: "High" };
-  const TYPE_LABEL = { hill: "Hill station", pilgrim: "Pilgrimage", trek: "Trek & peak", town: "Town" };
+  const TYPE_LABEL = { hill: "Hill station", pilgrim: "Pilgrimage", trek: "Trek & peak", town: "Town", mine: "Added by you" };
   const SNOW_CODES = new Set([71, 73, 75, 77, 85, 86]);
 
   const state = {
@@ -24,19 +30,38 @@
     timer: null,
     filters: { q: "", region: "all", type: "all", sort: "snow", snowOnly: false, view: "list" },
     open: new Set(),
+    geo: { q: "", loading: false, results: null, error: "" },
   };
 
   const $ = (s) => document.querySelector(s);
   const el = {
     list: $("#list"), status: $("#status"), refresh: $("#refreshBtn"), error: $("#errorBanner"),
     search: $("#search"), sort: $("#sort"), snowOnly: $("#snowOnly"), count: $("#resultCount"),
-    highlights: $("#highlights"), live: $("#liveDot"), liveLabel: $("#liveLabel"), mapWrap: $("#mapWrap"), placeCount: $("#placeCount"),
+    highlights: $("#highlights"), anywhere: $("#anywhere"), live: $("#liveDot"), liveLabel: $("#liveLabel"), mapWrap: $("#mapWrap"), placeCount: $("#placeCount"),
   };
-  el.placeCount.textContent = PLACES.length;
+
+  // ---------- places you add (saved in this browser) ----------
+  const plain = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+  const cleanDistrict = (t) => plain(t).replace(/\s+district$/i, "").replace(/^district\s+/i, "");
+  const regionOf = (district) => (KUMAON.some((k) => district.toLowerCase().includes(k)) ? "Kumaon" : "Garhwal");
+  function loadCustom() {
+    try {
+      const list = JSON.parse(localStorage.getItem(CUSTOM_KEY) || "[]");
+      if (Array.isArray(list)) list.forEach((p) => p && p.id && isFinite(p.lat) && isFinite(p.lon) && PLACES.push({ ...p, custom: true, type: "mine" }));
+    } catch (_) { /* ignore broken storage */ }
+  }
+  function saveCustom() {
+    const list = PLACES.filter((p) => p.custom).map(({ id, name, district, region, lat, lon, elev, note }) => ({ id, name, district, region, lat, lon, elev, note }));
+    try { localStorage.setItem(CUSTOM_KEY, JSON.stringify(list)); } catch (_) { /* storage blocked */ }
+  }
+  loadCustom();
+  const updateCount = () => (el.placeCount.textContent = PLACES.length);
+  updateCount();
 
   // ---------- helpers ----------
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const round = (n) => (n == null || isNaN(n) ? "–" : Math.round(n));
+  const fmtElev = (m) => (m == null || !isFinite(m) ? "" : Math.round(m).toLocaleString("en-IN") + "\u00a0m");
   const fmtCm = (cm) => (cm >= 10 ? Math.round(cm) : cm >= 1 ? cm.toFixed(1).replace(/\.0$/, "") : cm.toFixed(1));
   const timeFmt = new Intl.DateTimeFormat("en-IN", { hour: "numeric", minute: "2-digit", timeZone: TZ });
   const dayFmt = new Intl.DateTimeFormat("en-IN", { weekday: "short", timeZone: "UTC" });
@@ -104,12 +129,14 @@
     const q = new URLSearchParams({
       latitude: batch.map((p) => p.lat).join(","),
       longitude: batch.map((p) => p.lon).join(","),
-      elevation: batch.map((p) => p.elev).join(","),
       current: "temperature_2m,apparent_temperature,weather_code,snow_depth,wind_speed_10m,is_day",
       daily: "weather_code,temperature_2m_max,temperature_2m_min,snowfall_sum,precipitation_sum,precipitation_probability_max",
       timezone: TZ,
       forecast_days: "7",
     });
+    // Our own places carry a surveyed height; places found by search may not, and
+    // then Open-Meteo uses its 90 m terrain model for that exact point instead.
+    if (batch.every((p) => isFinite(p.elev))) q.set("elevation", batch.map((p) => p.elev).join(","));
     return API + "?" + q.toString();
   }
 
@@ -146,6 +173,7 @@
     });
     const c = r.current || {};
     return {
+      elevation: r.elevation,
       current: {
         temp: c.temperature_2m, feels: c.apparent_temperature, code: c.weather_code,
         depth: c.snow_depth, wind: c.wind_speed_10m, isDay: c.is_day, time: c.time,
@@ -156,14 +184,20 @@
 
   async function fetchAll() {
     const batches = [];
-    for (let i = 0; i < PLACES.length; i += BATCH) batches.push(PLACES.slice(i, i + BATCH));
+    const builtIn = PLACES.filter((p) => !p.custom), mine = PLACES.filter((p) => p.custom);
+    for (let i = 0; i < builtIn.length; i += BATCH) batches.push(builtIn.slice(i, i + BATCH));
+    for (let i = 0; i < mine.length; i += BATCH) batches.push(mine.slice(i, i + BATCH));
     const results = await Promise.allSettled(batches.map(async (b) => {
       let json;
       try { json = await fetchJson(buildUrl(b)); }
       catch (e) { json = await fetchJson(buildUrl(b)); } // one retry per batch
       const arr = Array.isArray(json) ? json : [json];
       if (arr.length !== b.length) throw new Error("Unexpected response size");
-      return b.map((p, i) => [p.id, parse(arr[i])]);
+      return b.map((p, i) => {
+        const v = parse(arr[i]);
+        if (!isFinite(p.elev) && isFinite(v.elevation)) p.elev = Math.round(v.elevation);
+        return [p.id, v];
+      });
     }));
     const fresh = {};
     let failed = 0, lastErr = null;
@@ -199,6 +233,7 @@
       const { fresh, failed, total, lastErr } = await fetchAll();
       if (failed === total) throw lastErr || new Error("No data");
       Object.assign(state.data, fresh);
+      saveCustom();
       state.updatedAt = Date.now();
       state.failures = 0;
       state.ok = true;
@@ -275,10 +310,10 @@
       .filter(({ s }) => !f.snowOnly || (s && s.best && s.best.chance.rank > 0));
     const v = (x, k) => (x.s ? k(x.s) : -Infinity);
     const sorters = {
-      snow: (a, b) => v(b, (s) => s.best.chance.score) - v(a, (s) => s.best.chance.score) || v(b, (s) => s.total) - v(a, (s) => s.total) || b.p.elev - a.p.elev,
-      total: (a, b) => v(b, (s) => s.total) - v(a, (s) => s.total) || b.p.elev - a.p.elev,
+      snow: (a, b) => v(b, (s) => s.best.chance.score) - v(a, (s) => s.best.chance.score) || v(b, (s) => s.total) - v(a, (s) => s.total) || (b.p.elev || 0) - (a.p.elev || 0),
+      total: (a, b) => v(b, (s) => s.total) - v(a, (s) => s.total) || (b.p.elev || 0) - (a.p.elev || 0),
       cold: (a, b) => v(b, (s) => -(s.current.temp ?? 99)) - v(a, (s) => -(s.current.temp ?? 99)),
-      elev: (a, b) => b.p.elev - a.p.elev,
+      elev: (a, b) => (b.p.elev || 0) - (a.p.elev || 0),
       name: (a, b) => a.p.name.localeCompare(b.p.name),
     };
     rows.sort(sorters[f.sort] || sorters.snow);
@@ -309,13 +344,13 @@
       </button>`;
     el.highlights.innerHTML = [
       card("Snowing right now", `${snowingNow.length}<small> / ${all.length}</small>`,
-        snowingNow.length ? esc(snowingNow.sort((a, b) => b.p.elev - a.p.elev).slice(0, 3).map((x) => x.p.name).join(", ")) + (snowingNow.length > 3 ? "…" : "") : "no snow falling at the moment",
+        snowingNow.length ? esc(snowingNow.sort((a, b) => (b.p.elev || 0) - (a.p.elev || 0)).slice(0, 3).map((x) => x.p.name).join(", ")) + (snowingNow.length > 3 ? "…" : "") : "no snow falling at the moment",
         snowingNow.length ? snowingNow[0].p.id : null),
       card("Snow expected this week", `${snowy.length}<small> / ${all.length}</small>`, "places with some chance of snow", null),
       top && top.s.total > 0
         ? card("Most snow (7 days)", esc(top.p.name), `about ${fmtCm(top.s.total)} cm in total`, top.p.id)
         : card("Most snow (7 days)", "—", "no snowfall in the forecast", null),
-      coldest ? card("Coldest right now", esc(coldest.p.name), `${round(coldest.s.current.temp)}°C at ${coldest.p.elev.toLocaleString("en-IN")} m`, coldest.p.id) : "",
+      coldest ? card("Coldest right now", esc(coldest.p.name), `${round(coldest.s.current.temp)}°C at ${fmtElev(coldest.p.elev)}`, coldest.p.id) : "",
       hill && hill.s.best.chance.rank > 0
         ? card("Best hill-station bet", esc(hill.p.name), `${LEVEL_LABEL[hill.s.best.chance.level]} ${whenTxt(hill.s.best)}${hill.s.best.snow > 0 ? `, ${fmtCm(hill.s.best.snow)} cm` : ""}`, hill.p.id)
         : soonest ? card("Next snow", esc(soonest.p.name), dayName(soonest.s.days[soonest.s.firstSnow].time, soonest.s.firstSnow), soonest.p.id) : "",
@@ -341,7 +376,7 @@
 
   function placeCard({ p, s }) {
     if (!s) {
-      return `<article class="card loading" id="place-${p.id}"><header><h2>${esc(p.name)}</h2><p class="meta">${esc(p.district)} · ${p.elev.toLocaleString("en-IN")}&nbsp;m</p></header><div class="skeleton"></div></article>`;
+      return `<article class="card loading" id="place-${p.id}"><header><h2>${esc(p.name)}</h2><p class="meta">${esc(p.district)}${p.elev ? " · " + fmtElev(p.elev) : ""}</p></header><div class="skeleton"></div></article>`;
     }
     const c = s.current, best = s.best;
     const depthCm = c.depth != null ? Math.round(c.depth * 100) : 0;
@@ -353,8 +388,8 @@
         <header>
           <div>
             <h2>${esc(p.name)}</h2>
-            <p class="meta">${esc(p.district)} · ${esc(p.region)} · ${p.elev.toLocaleString("en-IN")}&nbsp;m</p>
-            <p class="tags"><span class="tag">${TYPE_LABEL[p.type] || ""}</span>${p.note ? `<span class="tag soft">${esc(p.note)}</span>` : ""}</p>
+            <p class="meta">${esc(p.district)} · ${esc(p.region)}${p.elev ? " · " + fmtElev(p.elev) : ""}</p>
+            <p class="tags"><span class="tag${p.custom ? " mine" : ""}">${TYPE_LABEL[p.type] || ""}</span>${p.note ? `<span class="tag soft">${esc(p.note)}</span>` : ""}${p.custom ? `<button type="button" class="tag remove" data-remove="${esc(p.id)}" aria-label="Remove ${esc(p.name)} from your places">✕ Remove</button>` : ""}</p>
           </div>
           <div class="now">
             <span class="now-temp">${round(c.temp)}<sup>°C</sup></span>
@@ -376,7 +411,140 @@
     el.count.textContent = rows.length
       ? `${rows.length} place${rows.length === 1 ? "" : "s"}${loaded < rows.length && state.updatedAt ? ` (${rows.length - loaded} without data)` : ""}`
       : "";
-    el.list.innerHTML = rows.length ? rows.map(placeCard).join("") : `<p class="empty">No places match. Try clearing the search or filters.</p>`;
+    el.list.innerHTML = rows.length ? rows.map(placeCard).join("") : `<p class="empty">No places in the list match${state.filters.q.trim().length >= 2 ? ` “${esc(state.filters.q.trim())}”. Search for it across Uttarakhand above` : ". Try clearing the search or filters"}.</p>`;
+    renderAnywhere(rows.length);
+  }
+
+  // ---------- search any place in Uttarakhand ----------
+  function renderAnywhere(localCount) {
+    const q = state.filters.q.trim();
+    const g = state.geo;
+    if (q.length < 2) { el.anywhere.hidden = true; el.anywhere.innerHTML = ""; return; }
+    el.anywhere.hidden = false;
+    let body = "";
+    if (g.q === q && g.loading) body = `<p class="geo-note">Searching for “${esc(q)}” across Uttarakhand…</p>`;
+    else if (g.q === q && g.error) body = `<p class="geo-note warn">${esc(g.error)}</p>`;
+    else if (g.q === q && g.results) {
+      body = g.results.length
+        ? `<p class="geo-note">Places in Uttarakhand matching “${esc(q)}”. Add one to get its live weather and 7-day snow chance.</p>
+           <ul class="geo-list">${g.results.map((r, i) => `
+            <li>
+              <span class="geo-name"><b>${esc(r.name)}</b><span>${esc([r.district, r.kind, fmtElev(r.elev)].filter(Boolean).join(" · "))}</span></span>
+              ${r.existing != null
+                ? `<button type="button" class="chip" data-jump="${esc(r.existing)}">Already listed · Show</button>`
+                : `<button type="button" class="chip add" data-geo-add="${i}">＋ Add</button>`}
+            </li>`).join("")}</ul>`
+        : `<p class="geo-note">No place called “${esc(q)}” found in Uttarakhand. Try another spelling, or add a space (for example “Nag Tibba”).</p>`;
+    }
+    const prompt = g.q === q && (g.results || g.loading) ? "" : `
+      <button type="button" class="btn-geo" id="geoBtn">🔍 Search “${esc(q)}” across Uttarakhand</button>
+      <span class="geo-hint">${localCount ? "Not the place you meant? " : ""}Villages, treks and peaks too. Or press Enter.</span>`;
+    el.anywhere.innerHTML = prompt + body;
+  }
+
+  const distKm = (a, b) => {
+    const toR = Math.PI / 180;
+    const dLat = (b.lat - a.lat) * toR, dLon = (b.lon - a.lon) * toR;
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * toR) * Math.cos(b.lat * toR) * Math.sin(dLon / 2) ** 2;
+    return 2 * 6371 * Math.asin(Math.sqrt(h));
+  };
+  const inUK = (r) => r.lat >= UK_BOX.s && r.lat <= UK_BOX.n && r.lon >= UK_BOX.w && r.lon <= UK_BOX.e;
+
+  // Spelling variants: "Nagtibba" → "Nag tibba", "Kasardevi" → "Kasar devi", "Nag Tibba" → "Nagtibba"
+  function variants(q) {
+    const out = [q];
+    const sfx = ["tibba", "devi", "taal", "tal", "dhar", "khal", "gaon", "kund", "nath", "bugyal", "top", "ganga", "prayag", "dham"];
+    const low = q.toLowerCase();
+    for (const s2 of sfx) {
+      const i = low.lastIndexOf(s2);
+      if (i > 1 && i + s2.length === low.length && low[i - 1] !== " ") { out.push(q.slice(0, i) + " " + q.slice(i)); break; }
+    }
+    if (/\s/.test(q)) out.push(q.replace(/\s+/g, ""));
+    return [...new Set(out)];
+  }
+
+  const KIND = { PPL: "village", PPLA: "town", PPLA2: "town", PPLA3: "town", PPLX: "locality", MT: "peak", MTS: "range", PK: "peak", PASS: "pass", LK: "lake", GLCR: "glacier", TMPL: "temple", HLL: "hill" };
+  async function searchOpenMeteo(q) {
+    const u = `${GEO_OM}?${new URLSearchParams({ name: q, count: "20", language: "en", format: "json", countryCode: "IN" })}`;
+    const j = await fetchJson(u);
+    return (j.results || []).filter((r) => r.admin1 === "Uttarakhand").map((r) => ({
+      name: plain(r.name), district: cleanDistrict(r.admin2 || r.admin3 || ""), lat: r.latitude, lon: r.longitude,
+      elev: isFinite(r.elevation) ? r.elevation : undefined, kind: KIND[r.feature_code] || "",
+    }));
+  }
+  async function searchOSM(q) {
+    const u = `${GEO_OSM}?${new URLSearchParams({
+      q, format: "jsonv2", limit: "8", countrycodes: "in", addressdetails: "1", "accept-language": "en",
+      viewbox: `${UK_BOX.w},${UK_BOX.n},${UK_BOX.e},${UK_BOX.s}`, bounded: "1",
+    })}`;
+    const j = await fetchJson(u);
+    return (Array.isArray(j) ? j : []).filter((r) => (r.address || {}).state === "Uttarakhand").map((r) => ({
+      name: plain(r.name || String(r.display_name).split(",")[0]),
+      district: cleanDistrict((r.address || {}).state_district || (r.address || {}).county || ""),
+      lat: +r.lat, lon: +r.lon, elev: undefined, kind: String(r.type || "").replace(/_/g, " "),
+    })).filter((r) => r.name);
+  }
+
+  async function geoSearch() {
+    const q = state.filters.q.trim();
+    if (q.length < 2 || (state.geo.q === q && state.geo.loading)) return;
+    state.geo = { q, loading: true, results: null, error: "" };
+    renderAnywhere(1);
+    try {
+      const vs = variants(q);
+      // GeoNames (via Open-Meteo, has heights) for every spelling; OpenStreetMap (small villages) for the first two.
+      const jobs = [...vs.map(searchOpenMeteo), ...vs.slice(0, 2).map(searchOSM)];
+      const settled = await Promise.allSettled(jobs);
+      if (settled.every((r) => r.status === "rejected")) throw settled[0].reason;
+      const found = settled.flatMap((r) => (r.status === "fulfilled" ? r.value : []));
+      // Merge the same place found by both services; keep the height when one has it.
+      const merged = [];
+      for (const r of found.filter(inUK)) {
+        const dup = merged.find((m) => distKm(m, r) < 3 && m.name.toLowerCase().replace(/\s/g, "") === r.name.toLowerCase().replace(/\s/g, ""));
+        if (dup) {
+          if (!isFinite(dup.elev) && isFinite(r.elev)) dup.elev = r.elev;
+          if (!dup.district) dup.district = r.district;
+          if (!dup.kind) dup.kind = r.kind;
+        } else merged.push({ ...r });
+      }
+      merged.forEach((r) => { const near = PLACES.find((p) => distKm(p, r) < 1.5); r.existing = near ? near.id : null; });
+      if (state.geo.q === q) state.geo = { q, loading: false, results: merged.slice(0, 8), error: "" };
+    } catch (e) {
+      if (state.geo.q === q) state.geo = { q, loading: false, results: null, error: "Place search isn't answering right now. Please try again in a minute." };
+    }
+    if (state.filters.q.trim() === q) renderAnywhere(1);
+  }
+
+  async function addPlace(r) {
+    const id = "c" + r.lat.toFixed(4).replace(".", "_").replace("-", "m") + "x" + r.lon.toFixed(4).replace(".", "_").replace("-", "m");
+    if (PLACES.some((p) => p.id === id)) { jumpTo(id); return; }
+    const district = r.district || "Uttarakhand";
+    const place = {
+      id, name: r.name, district, region: regionOf(district), type: "mine", custom: true,
+      lat: +r.lat.toFixed(5), lon: +r.lon.toFixed(5), elev: isFinite(r.elev) ? Math.round(r.elev) : undefined, note: r.kind || "",
+    };
+    PLACES.push(place);
+    saveCustom(); updateCount();
+    state.geo = { q: "", loading: false, results: null, error: "" };
+    Object.assign(state.filters, { q: "", region: "all", type: "all", snowOnly: false });
+    el.search.value = ""; el.snowOnly.checked = false; syncChips();
+    render(); jumpTo(id);
+    try {
+      const j = await fetchJson(buildUrl([place]));
+      const v = parse(Array.isArray(j) ? j[0] : j);
+      if (!isFinite(place.elev) && isFinite(v.elevation)) place.elev = Math.round(v.elevation);
+      state.data[id] = v; saveCustom(); saveCache();
+    } catch (_) {
+      showError(`Couldn't load the forecast for ${esc(place.name)} yet; it will load on the next update.`, false);
+    }
+    render(); jumpTo(id);
+  }
+
+  function removePlace(id) {
+    const i = PLACES.findIndex((p) => String(p.id) === String(id) && p.custom);
+    if (i < 0) return;
+    PLACES.splice(i, 1); delete state.data[id];
+    saveCustom(); saveCache(); updateCount(); render();
   }
 
   // ---------- map ----------
@@ -406,7 +574,7 @@
         color: "#fff", weight: 1.5, fillColor: LEVEL_COLOR[lvl], fillOpacity: 0.95,
       });
       const body = s
-        ? `<strong>${esc(p.name)}</strong> <span class="pop-meta">${p.elev.toLocaleString("en-IN")}&nbsp;m</span><br>
+        ? `<strong>${esc(p.name)}</strong> <span class="pop-meta">${fmtElev(p.elev)}</span><br>
            Now ${round(s.current.temp)}°C, ${weatherText(s.current.code)}<br>
            Snow: <b>${LEVEL_LABEL[lvl]}</b>${s.total >= 0.1 ? ` · ${fmtCm(s.total)} cm this week` : ""}<br>
            <div class="pop-days">${s.days.map((d, i) => `<span class="pd lvl-${d.chance.level}" title="${LEVEL_LABEL[d.chance.level]}">${dayName(d.time, i).slice(0, 3)}</span>`).join("")}</div>
@@ -425,7 +593,7 @@
     setView("list");
     // make sure it's visible: clear filters that would hide it
     const rows = visiblePlaces();
-    if (!rows.some((r) => r.p.id === +id)) {
+    if (!rows.some((r) => String(r.p.id) === String(id))) {
       Object.assign(state.filters, { q: "", region: "all", type: "all", snowOnly: false });
       el.search.value = ""; el.snowOnly.checked = false;
       syncChips(); renderList();
@@ -452,6 +620,11 @@
   }
 
   document.addEventListener("click", (e) => {
+    if (e.target.closest("#geoBtn")) { geoSearch(); return; }
+    const add = e.target.closest("[data-geo-add]");
+    if (add) { const r = state.geo.results && state.geo.results[+add.dataset.geoAdd]; if (r) addPlace(r); return; }
+    const rm = e.target.closest("[data-remove]");
+    if (rm) { removePlace(rm.dataset.remove); return; }
     const t = e.target.closest("[data-region],[data-type],[data-view],[data-jump]");
     if (!t) return;
     if (t.dataset.jump != null) { e.preventDefault(); if (map) map.closePopup(); jumpTo(t.dataset.jump); return; }
@@ -464,6 +637,9 @@
   el.search.addEventListener("input", () => {
     clearTimeout(searchT);
     searchT = setTimeout(() => { state.filters.q = el.search.value; render(); }, 120);
+  });
+  el.search.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); clearTimeout(searchT); state.filters.q = el.search.value; render(); geoSearch(); }
   });
   el.sort.addEventListener("change", () => { state.filters.sort = el.sort.value; render(); });
   el.snowOnly.addEventListener("change", () => { state.filters.snowOnly = el.snowOnly.checked; render(); });
@@ -519,5 +695,5 @@
   refresh(false);
 
   // Exposed for debugging in the console.
-  window.snowfallAlert = { state, refresh, snowChance };
+  window.snowfallAlert = { state, refresh, snowChance, geoSearch, PLACES };
 })();
