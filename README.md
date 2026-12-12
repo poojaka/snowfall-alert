@@ -1,0 +1,25 @@
+# Himpaat · Uttarakhand Snow Watch
+
+"Himpaat" means snowfall. Live temperatures and a 7-day snow outlook for 60 places across Uttarakhand:
+hill stations, pilgrimage sites, treks and high points, and district HQs in Garhwal and Kumaon.
+
+- Data: [Open-Meteo](https://open-meteo.com/) forecast API (free, no key). Each place's own elevation is sent, so mountain temperatures are corrected for altitude. 60 places are fetched in 3 batched requests.
+- Snow chance per day combines snowfall (cm), chance of precipitation and temperature:
+  - **High**: ≥5 cm with ≥50% chance, or ≥10 cm
+  - **Medium**: ≥1 cm with ≥30% chance, or ≥3 cm
+  - **Low**: a dusting, a snow weather code, or a cold, wet day (min ≤0 °C, max ≤4 °C)
+  - **None**
+- Updates itself every 30 minutes and when the tab comes back after being away; manual Refresh button; the last good data is saved in the browser and shown if the API fails (with automatic retries at 1, 3 and 10 minutes).
+- Sort (best snow chance, most snow, coldest, highest, A–Z), filter by region and kind of place, search, "only places with snow", and a Leaflet/OpenStreetMap map with markers coloured by snow chance.
+
+Plain HTML/CSS/JS, no build step. Places live in `js/places.js`.
+
+## Run locally
+
+```bash
+python3 -m http.server 8795 --directory .
+```
+
+## Deploy
+
+`render.yaml` describes a free Render static site (publish path `.`).
