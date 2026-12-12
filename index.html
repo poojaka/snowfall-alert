@@ -19,6 +19,7 @@
       <h1>Himpaat</h1>
       <p class="tagline">Where will it snow this week? Live temperatures and a 7-day snow outlook for <span id="placeCount">60+</span> places across Garhwal and Kumaon.</p>
       <div class="status-row">
+        <span class="live"><span id="liveDot" class="live-dot loading" aria-hidden="true"></span><span id="liveLabel" class="live-label">Updating</span></span>
         <span id="status" class="status" role="status" aria-live="polite">Loading forecasts…</span>
         <button id="refreshBtn" class="btn" type="button" aria-label="Refresh forecasts now">
           <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
@@ -96,7 +97,7 @@
       <span class="lvl-pill lvl-low">Low</span> a dusting or a cold, wet day ·
       <span class="lvl-pill lvl-none">None</span>.
     </p>
-    <p>Forecast data: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0). Map: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors. Updates itself every 30 minutes. Mountain weather changes fast: check local advisories before you travel.</p>
+    <p>Forecast data: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0). Map: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors. Current conditions and forecasts update themselves every 15 minutes. Mountain weather changes fast: check local advisories before you travel.</p>
   </footer>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>

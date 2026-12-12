@@ -9,7 +9,7 @@ hill stations, pilgrimage sites, treks and high points, and district HQs in Garh
   - **Medium**: ≥1 cm with ≥30% chance, or ≥3 cm
   - **Low**: a dusting, a snow weather code, or a cold, wet day (min ≤0 °C, max ≤4 °C)
   - **None**
-- Updates itself every 30 minutes and when the tab comes back after being away; manual Refresh button; the last good data is saved in the browser and shown if the API fails (with automatic retries at 1, 3 and 10 minutes).
+- Updates itself every 15 minutes (as often as Open-Meteo refreshes current conditions), shows a Live / Updating / Out of date / Offline indicator with "updated X min ago" and a countdown to the next update, marks places where it is snowing right now, and when the tab comes back after being away; manual Refresh button; the last good data is saved in the browser and shown if the API fails (with automatic retries at 1, 3 and 10 minutes).
 - Sort (best snow chance, most snow, coldest, highest, A–Z), filter by region and kind of place, search, "only places with snow", and a Leaflet/OpenStreetMap map with markers coloured by snow chance.
 
 Plain HTML/CSS/JS, no build step. Places live in `js/places.js`.

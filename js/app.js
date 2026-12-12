@@ -3,7 +3,7 @@
   "use strict";
 
   const API = "https://api.open-meteo.com/v1/forecast";
-  const REFRESH_MS = 30 * 60 * 1000;      // auto-refresh every 30 minutes
+  const REFRESH_MS = 15 * 60 * 1000;      // auto-refresh every 15 minutes (Open-Meteo updates current conditions every 15 min)
   const RETRY_MS = [60 * 1000, 3 * 60 * 1000, 10 * 60 * 1000]; // back-off after a failed refresh
   const BATCH = 20;                         // coordinates per API request
   const TIMEOUT_MS = 20000;
@@ -30,7 +30,7 @@
   const el = {
     list: $("#list"), status: $("#status"), refresh: $("#refreshBtn"), error: $("#errorBanner"),
     search: $("#search"), sort: $("#sort"), snowOnly: $("#snowOnly"), count: $("#resultCount"),
-    highlights: $("#highlights"), mapWrap: $("#mapWrap"), placeCount: $("#placeCount"),
+    highlights: $("#highlights"), live: $("#liveDot"), liveLabel: $("#liveLabel"), mapWrap: $("#mapWrap"), placeCount: $("#placeCount"),
   };
   el.placeCount.textContent = PLACES.length;
 
@@ -46,6 +46,14 @@
     if (idx === 0) return "Today";
     if (idx === 1) return "Tmrw";
     return dayFmt.format(new Date(iso + "T00:00:00Z"));
+  }
+
+  // Open-Meteo returns local IST times like "2026-12-12T21:15".
+  function asOf(iso) {
+    const [, hh, mm] = iso.match(/T(\d\d):(\d\d)/) || [];
+    if (!hh) return "";
+    const h = +hh % 12 || 12;
+    return `${h}:${mm} ${+hh < 12 ? "am" : "pm"}`;
   }
 
   function whenTxt(day) {
@@ -183,6 +191,7 @@
     clearTimeout(state.timer);
     el.refresh.classList.add("spinning");
     el.refresh.disabled = true;
+    setLive("loading");
     setStatus(manual ? "Refreshing…" : (state.updatedAt ? "Updating…" : "Loading forecasts…"));
     let next = REFRESH_MS;
     try {
@@ -192,11 +201,13 @@
       Object.assign(state.data, fresh);
       state.updatedAt = Date.now();
       state.failures = 0;
+      state.ok = true;
       saveCache();
       if (failed) showError(`Some places could not be updated (${failed} of ${total} requests failed); showing their last saved forecast.`, false);
       else hideError();
     } catch (e) {
       state.failures++;
+      state.ok = false;
       next = RETRY_MS[Math.min(state.failures - 1, RETRY_MS.length - 1)];
       const has = Object.keys(state.data).length > 0;
       const why = e && e.name === "AbortError" ? "the weather service took too long to answer" : (e && e.message) || "unknown error";
@@ -214,15 +225,24 @@
 
   // ---------- status ----------
   function setStatus(text) { el.status.textContent = text; }
+  function setLive(mode) {
+    el.live.className = "live-dot " + mode;
+    el.liveLabel.textContent = { live: "Live", stale: "Out of date", loading: "Updating", offline: "Offline" }[mode] || "";
+  }
   function tickStatus() {
     if (state.loading) return;
-    if (!state.updatedAt) { setStatus("No data yet"); return; }
-    const ago = Math.max(0, Math.round((Date.now() - state.updatedAt) / 60000));
-    const inMin = Math.max(0, Math.round((state.nextAt - Date.now()) / 60000));
+    // Timers pause while a laptop sleeps or a tab is in the background: catch up if overdue.
+    if (state.nextAt && Date.now() > state.nextAt + 30000 && document.visibilityState === "visible") { refresh(false); return; }
+    if (!state.updatedAt) { setLive(navigator.onLine ? "stale" : "offline"); setStatus("No data yet"); return; }
+    const agoMs = Date.now() - state.updatedAt;
+    const ago = Math.max(0, Math.floor(agoMs / 60000));
+    const leftS = Math.max(0, Math.round((state.nextAt - Date.now()) / 1000));
     const agoTxt = ago === 0 ? "just now" : ago === 1 ? "1 min ago" : ago + " min ago";
-    setStatus(`Updated ${timeFmt.format(state.updatedAt)} IST (${agoTxt}) · next update in ${inMin || "<1"} min`);
+    const nextTxt = leftS < 60 ? `${leftS} s` : `${Math.ceil(leftS / 60)} min`;
+    setLive(!navigator.onLine ? "offline" : state.ok === false || agoMs > REFRESH_MS * 2 ? "stale" : "live");
+    setStatus(`Updated ${timeFmt.format(state.updatedAt)} IST (${agoTxt}) · next update in ${nextTxt}`);
   }
-  setInterval(tickStatus, 30000);
+  setInterval(tickStatus, 15000);
 
   function showError(html, withRetry) {
     el.error.innerHTML = `<span>${html}</span>` + (withRetry ? ` <button type="button" class="btn small" id="retryBtn">Try now</button>` : "");
@@ -276,6 +296,7 @@
     const all = PLACES.map((p) => ({ p, s: summary(p) })).filter((x) => x.s);
     if (!all.length) { el.highlights.innerHTML = ""; return; }
     const snowy = all.filter((x) => x.s.best.chance.rank > 0);
+    const snowingNow = all.filter((x) => SNOW_CODES.has(x.s.current.code));
     const top = [...all].sort((a, b) => b.s.total - a.s.total)[0];
     const coldest = [...all].sort((a, b) => (a.s.current.temp ?? 99) - (b.s.current.temp ?? 99))[0];
     const soonest = snowy.filter((x) => x.s.firstSnow >= 0).sort((a, b) => a.s.firstSnow - b.s.firstSnow || b.s.best.chance.score - a.s.best.chance.score)[0];
@@ -287,6 +308,9 @@
         <span class="hl-sub">${sub}</span>
       </button>`;
     el.highlights.innerHTML = [
+      card("Snowing right now", `${snowingNow.length}<small> / ${all.length}</small>`,
+        snowingNow.length ? esc(snowingNow.sort((a, b) => b.p.elev - a.p.elev).slice(0, 3).map((x) => x.p.name).join(", ")) + (snowingNow.length > 3 ? "…" : "") : "no snow falling at the moment",
+        snowingNow.length ? snowingNow[0].p.id : null),
       card("Snow expected this week", `${snowy.length}<small> / ${all.length}</small>`, "places with some chance of snow", null),
       top && top.s.total > 0
         ? card("Most snow (7 days)", esc(top.p.name), `about ${fmtCm(top.s.total)} cm in total`, top.p.id)
@@ -334,8 +358,10 @@
           </div>
           <div class="now">
             <span class="now-temp">${round(c.temp)}<sup>°C</sup></span>
+            ${SNOW_CODES.has(c.code) ? `<span class="snowing-now">❄ Snowing now</span>` : ""}
             <span class="now-desc">${weatherIcon(c.code, c.isDay)} ${weatherText(c.code)}</span>
             <span class="now-feels">Feels ${round(c.feels)}° · wind ${round(c.wind)} km/h</span>
+            ${c.time ? `<span class="now-asof">Now, as of ${asOf(c.time)} IST</span>` : ""}
           </div>
         </header>
         <p class="best"><span class="badge lvl-${best.chance.level}">${LEVEL_LABEL[best.chance.level]}</span> ${bestTxt}${s.total >= 0.1 ? ` <span class="total">· week total ${fmtCm(s.total)} cm</span>` : ""}</p>

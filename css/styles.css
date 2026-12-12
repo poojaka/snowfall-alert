@@ -186,3 +186,16 @@ main { max-width: 1180px; margin: 0 auto; padding: 8px 20px 40px; }
 @media (prefers-reduced-motion: reduce) {
   .btn.spinning svg, .card.loading .skeleton, .card.flash { animation: none; }
 }
+
+/* ---------- live status ---------- */
+.live { display: inline-flex; align-items: center; gap: 6px; font-size: 0.78rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; padding: 4px 10px; border-radius: 999px; background: var(--glass-2); border: 1px solid var(--line); }
+.live-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--none); flex-shrink: 0; }
+.live-dot.live { background: #4ade80; box-shadow: 0 0 0 0 rgba(74, 222, 128, 0.6); animation: pulse 2s infinite; }
+.live-dot.loading { background: var(--ice); animation: blink 0.8s infinite alternate; }
+.live-dot.stale { background: #fbbf24; }
+.live-dot.offline { background: #f87171; }
+@keyframes pulse { 70% { box-shadow: 0 0 0 7px rgba(74, 222, 128, 0); } 100% { box-shadow: 0 0 0 0 rgba(74, 222, 128, 0); } }
+@keyframes blink { to { opacity: 0.35; } }
+.snowing-now { margin-top: 4px; font-size: 0.72rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: #e9f4ff; color: #0b1a33; }
+.now-asof { font-size: 0.7rem; color: var(--ink-3); margin-top: 2px; }
+@media (prefers-reduced-motion: reduce) { .live-dot.live, .live-dot.loading { animation: none; } }
