@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: himpaat
+    name: snowfall-alert
     runtime: static
     plan: free
     staticPublishPath: .

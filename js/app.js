@@ -1,4 +1,4 @@
-/* Himpaat: Uttarakhand snow watch. Plain JS, no build step. */
+/* Snowfall Alert: Uttarakhand snow watch. Plain JS, no build step. */
 (function () {
   "use strict";
 
@@ -7,7 +7,7 @@
   const RETRY_MS = [60 * 1000, 3 * 60 * 1000, 10 * 60 * 1000]; // back-off after a failed refresh
   const BATCH = 20;                         // coordinates per API request
   const TIMEOUT_MS = 20000;
-  const CACHE_KEY = "himpaat.v1";
+  const CACHE_KEY = "snowfall-alert.v1";
   const TZ = "Asia/Kolkata";
 
   const PLACES = (window.PLACES || []).map((p, i) => ({ ...p, id: i }));
@@ -519,5 +519,5 @@
   refresh(false);
 
   // Exposed for debugging in the console.
-  window.himpaat = { state, refresh, snowChance };
+  window.snowfallAlert = { state, refresh, snowChance };
 })();

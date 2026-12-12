@@ -1,6 +1,6 @@
-# Himpaat · Uttarakhand Snow Watch
+# Snowfall Alert · Uttarakhand
 
-"Himpaat" means snowfall. Live temperatures and a 7-day snow outlook for 60 places across Uttarakhand:
+Live temperatures and a 7-day snow outlook for 60 places across Uttarakhand:
 hill stations, pilgrimage sites, treks and high points, and district HQs in Garhwal and Kumaon.
 
 - Data: [Open-Meteo](https://open-meteo.com/) forecast API (free, no key). Each place's own elevation is sent, so mountain temperatures are corrected for altitude. 60 places are fetched in 3 batched requests.
