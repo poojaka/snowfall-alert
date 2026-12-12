@@ -2,6 +2,7 @@ services:
   - type: web
     name: snowfall-alert
     runtime: static
+    buildCommand: echo "No build step needed"
     staticPublishPath: .
     headers:
       - path: /*
