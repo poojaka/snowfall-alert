@@ -359,7 +359,7 @@
           <div class="now">
             <span class="now-temp">${round(c.temp)}<sup>°C</sup></span>
             ${SNOW_CODES.has(c.code) ? `<span class="snowing-now">❄ Snowing now</span>` : ""}
-            <span class="now-desc">${weatherIcon(c.code, c.isDay)} ${weatherText(c.code)}</span>
+            <span class="now-desc"><span class="now-icon" aria-hidden="true">${weatherIcon(c.code, c.isDay)}</span> ${weatherText(c.code)}</span>
             <span class="now-feels">Feels ${round(c.feels)}° · wind ${round(c.wind)} km/h</span>
             ${c.time ? `<span class="now-asof">Now, as of ${asOf(c.time)} IST</span>` : ""}
           </div>
@@ -381,7 +381,7 @@
 
   // ---------- map ----------
   let map = null, markerLayer = null;
-  const LEVEL_COLOR = { high: "#7c5cff", medium: "#2f8cff", low: "#5fd0ff", none: "#9aa7b8" };
+  const LEVEL_COLOR = { high: "#6d4aff", medium: "#1f7ae0", low: "#38bdf8", none: "#94a3b8" };
   function renderMap() {
     if (!window.L) {
       el.mapWrap.querySelector("#map").innerHTML = `<p class="empty">The map could not load. The list still works.</p>`;
@@ -485,15 +485,16 @@
     let w, h, flakes;
     function size() {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      w = cv.width = innerWidth * dpr; h = cv.height = innerHeight * dpr;
-      cv.style.width = innerWidth + "px"; cv.style.height = innerHeight + "px";
-      const n = Math.round(Math.min(90, innerWidth / 14));
+      const box = cv.parentElement.getBoundingClientRect();
+      w = cv.width = box.width * dpr; h = cv.height = box.height * dpr;
+      cv.style.width = box.width + "px"; cv.style.height = box.height + "px";
+      const n = Math.round(Math.min(70, box.width / 18));
       flakes = Array.from({ length: n }, () => ({ x: Math.random() * w, y: Math.random() * h, r: (Math.random() * 1.8 + 0.6) * dpr, v: Math.random() * 0.6 + 0.3, d: Math.random() * Math.PI * 2 }));
     }
     function frame() {
       if (document.visibilityState === "visible") {
         ctx.clearRect(0, 0, w, h);
-        ctx.fillStyle = "rgba(255,255,255,0.75)";
+        ctx.fillStyle = "rgba(255,255,255,0.8)";
         ctx.beginPath();
         for (const f of flakes) {
           f.y += f.v * (f.r * 0.6); f.d += 0.01; f.x += Math.sin(f.d) * 0.4;

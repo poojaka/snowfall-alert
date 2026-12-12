@@ -5,15 +5,28 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Himpaat · Uttarakhand Snow Watch</title>
   <meta name="description" content="Live temperatures and 7-day snow chances for hill stations, pilgrimage sites and treks across Uttarakhand.">
-  <meta name="theme-color" content="#0b1a33">
+  <meta name="theme-color" content="#14532d">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
   <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
-  <canvas id="snowfall" aria-hidden="true"></canvas>
-
   <header class="hero">
+    <canvas id="snowfall" aria-hidden="true"></canvas>
+    <svg class="ridges" viewBox="0 0 1440 230" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+      <!-- far Himalayan range with snow caps -->
+      <path d="M0 230 L0 120 L90 96 L170 118 L250 70 L320 100 L400 34 L470 78 L540 62 L630 104 L720 22 L800 72 L860 58 L950 98 L1050 40 L1130 84 L1210 66 L1300 102 L1380 74 L1440 88 L1440 230 Z" fill="#b9d7c3"/>
+      <path d="M250 70 L272 85 L262 86 L254 81 L246 88 L238 84 L230 86 Z M400 34 L432 58 L418 60 L408 52 L398 62 L386 56 L372 60 Z M540 62 L560 75 L550 76 L541 71 L532 77 L522 74 Z M720 22 L756 50 L740 51 L730 43 L719 54 L706 47 L690 50 Z M860 58 L878 70 L868 71 L860 66 L851 72 Z M1050 40 L1080 62 L1066 63 L1056 56 L1046 65 L1034 59 L1022 62 Z M1210 66 L1228 78 L1218 79 L1210 74 L1201 80 L1192 77 Z" fill="#ffffff"/>
+      <!-- green hills -->
+      <path d="M0 230 L0 150 Q100 122 200 146 T400 140 T620 134 T840 152 T1060 132 T1280 148 T1440 136 L1440 230 Z" fill="#3f8f5c"/>
+      <path d="M0 230 L0 178 Q130 156 260 174 T520 170 T780 180 T1040 164 T1300 178 T1440 170 L1440 230 Z" fill="#1f6b3f"/>
+      <!-- deodar tree line -->
+      <g fill="#14532d">
+        <path d="M60 182 l9 -26 l9 26 Z M84 186 l7 -20 l7 20 Z M330 178 l10 -30 l10 30 Z M352 182 l7 -20 l7 20 Z M610 186 l9 -26 l9 26 Z M900 176 l10 -30 l10 30 Z M922 180 l7 -21 l7 21 Z M1180 182 l9 -26 l9 26 Z M1380 178 l9 -26 l9 26 Z"/>
+      </g>
+      <!-- snowfield blending into the page -->
+      <path d="M0 230 L0 206 Q360 188 720 204 T1440 198 L1440 230 Z" fill="#f3f7f2"/>
+    </svg>
     <div class="hero-inner">
       <p class="eyebrow">Uttarakhand snow watch</p>
       <h1>Himpaat</h1>
@@ -90,7 +103,7 @@
     <div id="list" class="grid"></div>
   </main>
 
-  <footer class="foot">
+  <footer class="foot"><div class="foot-inner">
     <p><strong>How the snow chance works:</strong> each day combines the forecast snowfall (cm), the chance of precipitation and the day's temperatures, at each place's own altitude.
       <span class="lvl-pill lvl-high">High</span> ≥5 cm likely ·
       <span class="lvl-pill lvl-medium">Medium</span> 1–5 cm ·
@@ -98,7 +111,7 @@
       <span class="lvl-pill lvl-none">None</span>.
     </p>
     <p>Forecast data: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0). Map: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors. Current conditions and forecasts update themselves every 15 minutes. Mountain weather changes fast: check local advisories before you travel.</p>
-  </footer>
+  </div></footer>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <script src="js/places.js"></script>
